@@ -48,8 +48,8 @@
 
   <!-- Cabeçalho -->
   <header class="sticky top-0 z-30 border-b border-dbd-border bg-dbd-bg/95 backdrop-blur-md">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:h-16 sm:py-0 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-3 w-full sm:w-auto justify-center sm:justify-start">
         <!-- Logo SVG inline (evita erro ERR_FILE_NOT_FOUND) -->
         <div class="w-10 h-10 rounded-xl bg-dbd-accent/15 border border-dbd-accent/40 flex items-center justify-center shrink-0">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e11d48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -60,18 +60,18 @@
             <line x1="4" y1="16" x2="20" y2="8"></line>
           </svg>
         </div>
-        <div>
+        <div class="text-left">
           <h1 class="text-lg font-bold leading-tight tracking-tight">DBD Build Maker</h1>
-          <p class="text-xs text-zinc-400">Patch 10.3.0 (Terrifier) • Dezembro 2026</p>
+          <p class="text-xs text-zinc-400 whitespace-nowrap">Patch 10.3.0 (Terrifier) • Dezembro 2026</p>
         </div>
       </div>
 
       <!-- Alternar Sobrevivente / Assassino -->
-      <div class="flex items-center gap-2 bg-dbd-card border border-dbd-border p-1 rounded-xl">
-        <button id="tab-survivor" onclick="switchRole('survivor')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors bg-dbd-accent text-white">
+      <div class="flex items-center gap-2 bg-dbd-card border border-dbd-border p-1 rounded-xl w-full sm:w-auto justify-center">
+        <button id="tab-survivor" onclick="switchRole('survivor')" class="flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors bg-dbd-accent text-white">
           Sobrevivente
         </button>
-        <button id="tab-killer" onclick="switchRole('killer')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors text-zinc-400 hover:text-white">
+        <button id="tab-killer" onclick="switchRole('killer')" class="flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors text-zinc-400 hover:text-white">
           Assassino
         </button>
       </div>
@@ -560,7 +560,14 @@
         "Parental Guidance": ["Parental Guidence"],
         "Barbecue & Chilli": ["BBQ and Chili", "BBQ & Chili", "BBQ and Chilli", "Barbecue and Chili"],
         "Hex: The Third Seal": ["Hex Third Seal", "Third Seal"],
-        "Monstrous Shrine": ["Scourge Hook Monstrous Shrine", "Scourge Hook: Monstrous Shrine"]
+        "Monstrous Shrine": ["Scourge Hook Monstrous Shrine", "Scourge Hook: Monstrous Shrine"],
+        "This Is Not Happening": [
+          "This is not Happening",
+          "This is not happening",
+          "This is Not Happening",
+          "This_is_not_happening",
+          "ThisIsNotHappening"
+        ]
       };
       if (extraAliases[perk.name]) {
         extraAliases[perk.name].forEach(a => names.push(a));

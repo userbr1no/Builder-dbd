@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DBD Build Maker — Filtro por Personagens</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            dbd: {
+              bg: '#0b0b0d',
+              card: '#131317',
+              border: '#26262e',
+              accent: '#e11d48',
+              accentHover: '#f43f5e',
+              text: '#f3f4f6'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0b0b0d;
+      color: #f3f4f6;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .perk-card {
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .perk-card:hover {
+      transform: translateY(-2px);
+      border-color: #e11d48;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #131317; }
+    ::-webkit-scrollbar-thumb { background: #2d2d37; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #e11d48; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-dbd-bg text-dbd-text">
+
+  <!-- Cabeçalho -->
+  <header class="sticky top-0 z-30 border-b border-dbd-border bg-dbd-bg/95 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <!-- Logo SVG inline (evita erro ERR_FILE_NOT_FOUND) -->
+        <div class="w-10 h-10 rounded-xl bg-dbd-accent/15 border border-dbd-accent/40 flex items-center justify-center shrink-0">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e11d48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="6" y1="5" x2="6" y2="19"></line>
+            <line x1="10" y1="5" x2="10" y2="19"></line>
+            <line x1="14" y1="5" x2="14" y2="19"></line>
+            <line x1="18" y1="5" x2="18" y2="19"></line>
+            <line x1="4" y1="16" x2="20" y2="8"></line>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold leading-tight tracking-tight">DBD Build Maker</h1>
+          <p class="text-xs text-zinc-400">Patch 10.3.0 (Terrifier) • Dezembro 2026</p>
+        </div>
+      </div>
+
+      <!-- Alternar Sobrevivente / Assassino -->
+      <div class="flex items-center gap-2 bg-dbd-card border border-dbd-border p-1 rounded-xl">
+        <button id="tab-survivor" onclick="switchRole('survivor')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors bg-dbd-accent text-white">
+          Sobrevivente
+        </button>
+        <button id="tab-killer" onclick="switchRole('killer')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors text-zinc-400 hover:text-white">
+          Assassino
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Coluna Esquerda: Personagens (P1+) -->
+    <aside class="lg:col-span-4 bg-dbd-card border border-dbd-border rounded-2xl p-4 flex flex-col max-h-[82vh]">
+      <div class="flex items-center justify-between mb-1">
+        <h2 class="text-base font-bold flex items-center gap-2">
+          Personagens (P1+)
+          <span id="selected-count" class="text-xs px-2 py-0.5 rounded-full bg-dbd-accent/20 text-dbd-accent font-semibold">0</span>
+        </h2>
+      </div>
+      <p class="text-xs text-zinc-400 mb-3">Perks Gerais estão sempre ativas.</p>
+
+      <input
+        id="char-search"
+        type="text"
+        placeholder="Buscar personagem ou perk..."
+        oninput="renderCharacterList()"
+        class="w-full bg-dbd-bg border border-dbd-border rounded-xl px-3 py-2 text-sm mb-3 focus:outline-none focus:border-dbd-accent"
+      />
+
+      <div class="flex gap-2 mb-3">
+        <button onclick="selectAllCharacters(true)" class="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-dbd-border transition-colors">
+          Marcar Todos
+        </button>
+        <button onclick="selectAllCharacters(false)" class="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-dbd-border transition-colors">
+          Desmarcar Todos
+        </button>
+      </div>
+
+      <div id="character-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+
+      <div class="pt-3 mt-3 border-t border-dbd-border flex items-center justify-between text-xs text-zinc-400">
+        <span>Perks no pool atual:</span>
+        <span id="pool-count" class="font-bold text-white">0</span>
+      </div>
+    </aside>
+
+    <!-- Coluna Direita: Build Gerada + Pool de Perks -->
+    <section class="lg:col-span-8 flex flex-col gap-6">
+
+      <!-- Painel da Build -->
+      <div class="bg-dbd-card border border-dbd-border rounded-2xl p-5">
+        <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+          <div class="flex-1 min-w-[200px]">
+            <label for="playstyle-select" class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Estilo de Jogo
+            </label>
+            <select id="playstyle-select" class="w-full bg-dbd-bg border border-dbd-border rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:border-dbd-accent">
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="copyBuildText()" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-zinc-800 hover:bg-zinc-700 border border-dbd-border transition-colors">
+              Copiar Build
+            </button>
+            <button onclick="generateBuild()" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-dbd-accent hover:bg-dbd-accentHover text-white transition-colors">
+              Gerar Build
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 Slots da Build -->
+        <div id="build-slots" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+
+        <!-- Resumo da Build -->
+        <div id="build-summary" class="mt-5 p-3.5 rounded-xl bg-dbd-bg border border-dbd-border text-sm text-zinc-300"></div>
+      </div>
+
+      <!-- Pool de Perks Disponíveis -->
+      <div class="bg-dbd-card border border-dbd-border rounded-2xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold">Pool de Perks Disponíveis</h2>
+            <p class="text-xs text-zinc-400">Clique em "Equipar" para colocar manualmente em um slot.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input
+              id="perk-search"
+              type="text"
+              placeholder="Buscar perk ou dono..."
+              oninput="renderPerkPool()"
+              class="bg-dbd-bg border border-dbd-border rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-dbd-accent"
+            />
+            <select id="category-filter" onchange="renderPerkPool()" class="bg-dbd-bg border border-dbd-border rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-dbd-accent">
+              <option value="all">Todas categorias</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="perk-pool" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 max-h-[520px] overflow-y-auto pr-1"></div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Rodapé com Redes Sociais -->
+  <footer class="border-t border-dbd-border mt-10 py-6 text-center text-sm text-zinc-400">
+    <p>
+      Curtiu a build? Me acompanha nas redes:
+      <a href="https://www.instagram.com/userbr1no/" target="_blank" rel="noopener noreferrer" class="text-white font-semibold hover:text-dbd-accent transition-colors ml-1">
+        Instagram
+      </a>
+      <span class="mx-2 text-zinc-600">•</span>
+      <a href="https://x.com/userbr1no" target="_blank" rel="noopener noreferrer" class="text-white font-semibold hover:text-dbd-accent transition-colors">
+        X (Twitter)
+      </a>
+    </p>
+  </footer>
+
+  <!-- Toast de Confirmação -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-dbd-card border border-dbd-border text-dbd-text text-sm font-medium px-4 py-3 rounded-xl shadow-2xl"></div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURAÇÃO DE IMAGENS (estrutura exata local)
+    // =========================================================================
+    const IMAGE_CONFIG = {
+      perks: {
+        survivors: 'img/perks/Survivors',
+        killers: 'img/perks/Killers',
+        generalSurvivor: 'img/perks/General Survivor',
+        generalKiller: 'img/perks/General Killer'
+      },
+      portraits: {
+        survivors: 'img/portraits/Survivors/Portraits',
+        survivorsHud: 'img/portraits/Survivors/HUD',
+        killers: 'img/portraits/Killers/Portraits',
+        killersHud: 'img/portraits/Killers/HUD'
+      },
+      ext: 'png'
+    };
+
+    // =========================================================================
+    // DADOS COMPLETOS: PERKS GERAIS, SOBREVIVENTES E ASSASSINOS
+    // =========================================================================
+    const GENERAL_PERKS = {
+      survivor: [
+        { name: "Dark Sense", owner: "Perks Gerais (Surv)", category: "Furtividade/Info" },
+        { name: "Déjà Vu", owner: "Perks Gerais (Surv)", category: "Gerador" },
+        { name: "Hope", owner: "Perks Gerais (Surv)", category: "Chase" },
+        { name: "Kindred", owner: "Perks Gerais (Surv)", category: "Furtividade/Info" },
+        { name: "Lightweight", owner: "Perks Gerais (Surv)", category: "Furtividade/Info" },
+        { name: "No One Left Behind", owner: "Perks Gerais (Surv)", category: "Altruísmo" },
+        { name: "Plunderer's Instinct", owner: "Perks Gerais (Surv)", category: "Furtividade/Info" },
+        { name: "Premonition", owner: "Perks Gerais (Surv)", category: "Furtividade/Info" },
+        { name: "Resilience", owner: "Perks Gerais (Surv)", category: "Gerador" },
+        { name: "Slippery Meat", owner: "Perks Gerais (Surv)", category: "Sobrevivência" },
+        { name: "Small Game", owner: "Perks Gerais (Surv)", category: "Furtividade/Info" },
+        { name: "Spine Chill", owner: "Perks Gerais (Surv)", category: "Furtividade/Info" },
+        { name: "This Is Not Happening", owner: "Perks Gerais (Surv)", category: "Gerador" },
+        { name: "We'll Make It", owner: "Perks Gerais (Surv)", category: "Altruísmo" }
+      ],
+      killer: [
+        { name: "Bitter Murmur", owner: "Perks Gerais (Killer)", category: "Info" },
+        { name: "Deerstalker", owner: "Perks Gerais (Killer)", category: "Info" },
+        { name: "Distressing", owner: "Perks Gerais (Killer)", category: "Controle" },
+        { name: "Hex: No One Escapes Death", owner: "Perks Gerais (Killer)", category: "Endgame" },
+        { name: "Hex: Thrill of the Hunt", owner: "Perks Gerais (Killer)", category: "Slowdown" },
+        { name: "Insidious", owner: "Perks Gerais (Killer)", category: "Furtividade" },
+        { name: "Iron Grasp", owner: "Perks Gerais (Killer)", category: "Controle" },
+        { name: "Monstrous Shrine", owner: "Perks Gerais (Killer)", category: "Slowdown" },
+        { name: "Shattered Hope", owner: "Perks Gerais (Killer)", category: "Controle" },
+        { name: "Sloppy Butcher", owner: "Perks Gerais (Killer)", category: "Slowdown" },
+        { name: "Spies from the Shadows", owner: "Perks Gerais (Killer)", category: "Info" },
+        { name: "Unrelenting", owner: "Perks Gerais (Killer)", category: "Chase" },
+        { name: "Whispers", owner: "Perks Gerais (Killer)", category: "Info" }
+      ]
+    };
+
+    const RAW_SURVIVORS = [
+      { name: "Dwight Fairfield", perks: [{ name: "Bond", category: "Furtividade/Info" }, { name: "Prove Thyself", category: "Gerador" }, { name: "Leader", category: "Altruísmo" }] },
+      { name: "Meg Thomas", perks: [{ name: "Quick & Quiet", category: "Chase" }, { name: "Sprint Burst", category: "Exaustão" }, { name: "Adrenaline", category: "Sobrevivência" }] },
+      { name: "Claudette Morel", perks: [{ name: "Empathy", category: "Altruísmo" }, { name: "Botany Knowledge", category: "Altruísmo" }, { name: "Self-Care", category: "Sobrevivência" }] },
+      { name: "Jake Park", perks: [{ name: "Iron Will", category: "Furtividade/Info" }, { name: "Calm Spirit", category: "Furtividade/Info" }, { name: "Saboteur", category: "Altruísmo" }] },
+      { name: "Nea Karlsson", perks: [{ name: "Balanced Landing", category: "Exaustão" }, { name: "Urban Evasion", category: "Furtividade/Info" }, { name: "Streetwise", category: "Gerador" }] },
+      { name: "Laurie Strode", perks: [{ name: "Sole Survivor", category: "Sobrevivência" }, { name: "Object of Obsession", category: "Furtividade/Info" }, { name: "Decisive Strike", category: "Chase" }] },
+      { name: "Ace Visconti", perks: [{ name: "Open-Handed", category: "Furtividade/Info" }, { name: "Up the Ante", category: "Sobrevivência" }, { name: "Ace in the Hole", category: "Sobrevivência" }] },
+      { name: "William \"Bill\" Overbeck", perks: [{ name: "Left Behind", category: "Sobrevivência" }, { name: "Borrowed Time", category: "Altruísmo" }, { name: "Unbreakable", category: "Sobrevivência" }] },
+      { name: "Feng Min", perks: [{ name: "Technician", category: "Gerador" }, { name: "Lithe", category: "Exaustão" }, { name: "Alert", category: "Furtividade/Info" }] },
+      { name: "David King", perks: [{ name: "We're Gonna Live Forever", category: "Altruísmo" }, { name: "Dead Hard", category: "Exaustão" }, { name: "No Mither", category: "Sobrevivência" }] },
+      { name: "Quentin Smith", perks: [{ name: "Wake Up!", category: "Sobrevivência" }, { name: "Pharmacy", category: "Altruísmo" }, { name: "Vigil", category: "Chase" }] },
+      { name: "David Tapp", perks: [{ name: "Tenacity", category: "Sobrevivência" }, { name: "Detective's Hunch", category: "Furtividade/Info" }, { name: "Stake Out", category: "Gerador" }] },
+      { name: "Kate Denson", perks: [{ name: "Dance With Me", category: "Chase" }, { name: "Windows of Opportunity", category: "Chase" }, { name: "Boil Over", category: "Chase" }] },
+      { name: "Adam Francis", perks: [{ name: "Diversion", category: "Furtividade/Info" }, { name: "Deliverance", category: "Sobrevivência" }, { name: "Autodidact", category: "Altruísmo" }] },
+      { name: "Jeff Johansen", perks: [{ name: "Breakdown", category: "Chase" }, { name: "Aftercare", category: "Altruísmo" }, { name: "Distortion", category: "Furtividade/Info" }] },
+      { name: "Jane Romero", perks: [{ name: "Solidarity", category: "Altruísmo" }, { name: "Poised", category: "Furtividade/Info" }, { name: "Head On", category: "Exaustão" }] },
+      { name: "Ash J. Williams", perks: [{ name: "Flip-Flop", category: "Sobrevivência" }, { name: "Buckle Up", category: "Altruísmo" }, { name: "Mettle of Man", category: "Sobrevivência" }] },
+      { name: "Nancy Wheeler", perks: [{ name: "Better Together", category: "Gerador" }, { name: "Fixated", category: "Chase" }, { name: "Inner Strength", category: "Sobrevivência" }] },
+      { name: "Steve Harrington", perks: [{ name: "Babysitter", category: "Altruísmo" }, { name: "Camaraderie", category: "Altruísmo" }, { name: "Second Wind", category: "Sobrevivência" }] },
+      { name: "Yui Kimura", perks: [{ name: "Lucky Break", category: "Furtividade/Info" }, { name: "Any Means Necessary", category: "Chase" }, { name: "Breakout", category: "Altruísmo" }] },
+      { name: "Zarina Kassir", perks: [{ name: "Off the Record", category: "Sobrevivência" }, { name: "Red Herring", category: "Furtividade/Info" }, { name: "For the People", category: "Altruísmo" }] },
+      { name: "Cheryl Mason", perks: [{ name: "Soul Guard", category: "Sobrevivência" }, { name: "Blood Pact", category: "Altruísmo" }, { name: "Repressed Alliance", category: "Gerador" }] },
+      { name: "Felix Richter", perks: [{ name: "Visionary", category: "Furtividade/Info" }, { name: "Desperate Measures", category: "Altruísmo" }, { name: "Built to Last", category: "Gerador" }] },
+      { name: "Élodie Rakoto", perks: [{ name: "Appraisal", category: "Sobrevivência" }, { name: "Deception", category: "Chase" }, { name: "Power Struggle", category: "Chase" }] },
+      { name: "Yun-Jin Lee", perks: [{ name: "Fast Track", category: "Gerador" }, { name: "Smash Hit", category: "Exaustão" }, { name: "Self-Preservation", category: "Furtividade/Info" }] },
+      { name: "Jill Valentine", perks: [{ name: "Counterforce", category: "Sobrevivência" }, { name: "Resurgence", category: "Altruísmo" }, { name: "Blast Mine", category: "Gerador" }] },
+      { name: "Leon S. Kennedy", perks: [{ name: "Bite the Bullet", category: "Furtividade/Info" }, { name: "Flashbang", category: "Chase" }, { name: "Rookie Spirit", category: "Gerador" }] },
+      { name: "Mikaela Reid", perks: [{ name: "Clairvoyance", category: "Furtividade/Info" }, { name: "Boon: Circle of Healing", category: "Altruísmo" }, { name: "Boon: Shadow Step", category: "Furtividade/Info" }] },
+      { name: "Jonah Vasquez", perks: [{ name: "Overcome", category: "Exaustão" }, { name: "Corrective Action", category: "Gerador" }, { name: "Boon: Exponential", category: "Altruísmo" }] },
+      { name: "Yoichi Asakawa", perks: [{ name: "Parental Guidance", category: "Chase" }, { name: "Empathic Connection", category: "Altruísmo" }, { name: "Boon: Dark Theory", category: "Chase" }] },
+      { name: "Haddie Kaur", perks: [{ name: "Inner Focus", category: "Furtividade/Info" }, { name: "Residual Manifest", category: "Chase" }, { name: "Overzealous", category: "Gerador" }] },
+      { name: "Ada Wong", perks: [{ name: "Wiretap", category: "Furtividade/Info" }, { name: "Reactive Healing", category: "Sobrevivência" }, { name: "Low Profile", category: "Furtividade/Info" }] },
+      { name: "Rebecca Chambers", perks: [{ name: "Better than New", category: "Altruísmo" }, { name: "Reassurance", category: "Altruísmo" }, { name: "Hyperfocus", category: "Gerador" }] },
+      { name: "Vittorio Toscano", perks: [{ name: "Potential Energy", category: "Gerador" }, { name: "Fogwise", category: "Furtividade/Info" }, { name: "Quick Gambit", category: "Gerador" }] },
+      { name: "Thalita Lyra", perks: [{ name: "Friendly Competition", category: "Gerador" }, { name: "Teamwork: Power of Two", category: "Chase" }, { name: "Cut Loose", category: "Chase" }] },
+      { name: "Renato Lyra", perks: [{ name: "Background Player", category: "Exaustão" }, { name: "Blood Rush", category: "Exaustão" }, { name: "Teamwork: Collective Stealth", category: "Furtividade/Info" }] },
+      { name: "Gabriel Soma", perks: [{ name: "Troubleshooter", category: "Furtividade/Info" }, { name: "Made for This", category: "Chase" }, { name: "Scavenger", category: "Gerador" }] },
+      { name: "Nicolas Cage", perks: [{ name: "Dramaturgy", category: "Exaustão" }, { name: "Scene Partner", category: "Furtividade/Info" }, { name: "Plot Twist", category: "Sobrevivência" }] },
+      { name: "Ellen Ripley", perks: [{ name: "Lucky Star", category: "Furtividade/Info" }, { name: "Chemical Trap", category: "Chase" }, { name: "Light-Footed", category: "Furtividade/Info" }] },
+      { name: "Alan Wake", perks: [{ name: "Champion of Light", category: "Chase" }, { name: "Boon: Illumination", category: "Furtividade/Info" }, { name: "Deadline", category: "Gerador" }] },
+      { name: "Sable Ward", perks: [{ name: "Invocation: Weaving Spiders", category: "Gerador" }, { name: "Strength in Shadows", category: "Sobrevivência" }, { name: "Wicked", category: "Sobrevivência" }] },
+      { name: "Aestri Yazar & Baermar Uraz", perks: [{ name: "Mirrored Illusion", category: "Furtividade/Info" }, { name: "Bardic Inspiration", category: "Gerador" }, { name: "Still Sight", category: "Furtividade/Info" }] },
+      { name: "Lara Croft", perks: [{ name: "Finesse", category: "Chase" }, { name: "Hardened", category: "Furtividade/Info" }, { name: "Specialist", category: "Gerador" }] },
+      { name: "Trevor Belmont", perks: [{ name: "Eyes of Belmont", category: "Furtividade/Info" }, { name: "Exultation", category: "Chase" }, { name: "Moment of Glory", category: "Sobrevivência" }] },
+      { name: "Taurie Cain", perks: [{ name: "Invocation: Treacherous Crows", category: "Furtividade/Info" }, { name: "Clean Break", category: "Sobrevivência" }, { name: "Shoulder the Burden", category: "Altruísmo" }] },
+      { name: "Orela Rose", perks: [{ name: "Do No Harm", category: "Altruísmo" }, { name: "Duty of Care", category: "Altruísmo" }, { name: "Rapid Response", category: "Exaustão" }] },
+      { name: "Rick Grimes", perks: [{ name: "Apocalyptic Ingenuity", category: "Gerador" }, { name: "Come and Get Me!", category: "Altruísmo" }, { name: "Teamwork: Toughen Up", category: "Chase" }] },
+      { name: "Michonne Grimes", perks: [{ name: "Conviction", category: "Sobrevivência" }, { name: "Last Stand", category: "Chase" }, { name: "Teamwork: Throw Down", category: "Chase" }] },
+      { name: "Vee Boonyasak", perks: [{ name: "Ghost Notes", category: "Furtividade/Info" }, { name: "One-Two-Three-Four!", category: "Gerador" }, { name: "Road Life", category: "Altruísmo" }] },
+      { name: "Eleven", perks: [{ name: "Extrasensory Perception", category: "Furtividade/Info" }, { name: "We See You", category: "Furtividade/Info" }, { name: "Teamwork: Soft-Spoken", category: "Furtividade/Info" }] },
+      { name: "Dustin Henderson", perks: [{ name: "Bada Bada Boom", category: "Gerador" }, { name: "Change of Plan", category: "Sobrevivência" }, { name: "Teamwork: Full Circuit", category: "Gerador" }] },
+      { name: "Kwon Tae-young", perks: [{ name: "A Place For Us", category: "Altruísmo" }, { name: "Five Moves Ahead", category: "Furtividade/Info" }, { name: "Flow State", category: "Gerador" }] },
+      { name: "Shane Wiigwaas", perks: [{ name: "Cross Examination", category: "Furtividade/Info" }, { name: "Lend a Hand", category: "Altruísmo" }, { name: "Wide Open Throttle", category: "Chase" }] },
+      { name: "Aurora Stardotter", perks: [{ name: "Boon: Steadfast", category: "Altruísmo" }, { name: "Fruits of Your Labor", category: "Gerador" }, { name: "Salvation's Cry", category: "Sobrevivência" }] },
+      { name: "Sienna Shaw", perks: [{ name: "Best Gift Ever", category: "Altruísmo" }, { name: "Shared Trauma", category: "Sobrevivência" }, { name: "Valkyrie's Rage", category: "Chase" }] }
+    ];
+
+    const RAW_KILLERS = [
+      { name: "The Trapper", perks: [{ name: "Unnerving Presence", category: "Controle" }, { name: "Brutal Strength", category: "Chase" }, { name: "Agitation", category: "Controle" }] },
+      { name: "The Wraith", perks: [{ name: "Predator", category: "Info" }, { name: "Bloodhound", category: "Info" }, { name: "Shadowborn", category: "Info" }] },
+      { name: "The Hillbilly", perks: [{ name: "Enduring", category: "Chase" }, { name: "Lightborn", category: "Controle" }, { name: "Tinkerer", category: "Info" }] },
+      { name: "The Nurse", perks: [{ name: "Stridor", category: "Info" }, { name: "Thanatophobia", category: "Slowdown" }, { name: "A Nurse's Calling", category: "Info" }] },
+      { name: "The Shape", perks: [{ name: "Save the Best for Last", category: "Chase" }, { name: "Play with Your Food", category: "Chase" }, { name: "Dying Light", category: "Slowdown" }] },
+      { name: "The Hag", perks: [{ name: "Hex: The Third Seal", category: "Controle" }, { name: "Hex: Ruin", category: "Slowdown" }, { name: "Hex: Devour Hope", category: "Endgame" }] },
+      { name: "The Doctor", perks: [{ name: "Overwhelming Presence", category: "Controle" }, { name: "Monitor & Abuse", category: "Furtividade" }, { name: "Overcharge", category: "Slowdown" }] },
+      { name: "The Huntress", perks: [{ name: "Beast of Prey", category: "Furtividade" }, { name: "Territorial Imperative", category: "Info" }, { name: "Hex: Huntress Lullaby", category: "Slowdown" }] },
+      { name: "The Cannibal", perks: [{ name: "Knock Out", category: "Controle" }, { name: "Barbecue & Chilli", category: "Info" }, { name: "Franklin's Demise", category: "Controle" }] },
+      { name: "The Nightmare", perks: [{ name: "Fire Up", category: "Chase" }, { name: "Remember Me", category: "Endgame" }, { name: "Blood Warden", category: "Endgame" }] },
+      { name: "The Pig", perks: [{ name: "Hangman's Trick", category: "Info" }, { name: "Surveillance", category: "Info" }, { name: "Make Your Choice", category: "Chase" }] },
+      { name: "The Clown", perks: [{ name: "Bamboozle", category: "Chase" }, { name: "Coulrophobia", category: "Slowdown" }, { name: "Pop Goes the Weasel", category: "Slowdown" }] },
+      { name: "The Spirit", perks: [{ name: "Spirit Fury", category: "Chase" }, { name: "Hex: Haunted Ground", category: "Chase" }, { name: "Rancor", category: "Endgame" }] },
+      { name: "The Legion", perks: [{ name: "Discordance", category: "Info" }, { name: "Mad Grit", category: "Controle" }, { name: "Iron Maiden", category: "Info" }] },
+      { name: "The Plague", perks: [{ name: "Corrupt Intervention", category: "Slowdown" }, { name: "Infectious Fright", category: "Info" }, { name: "Dark Devotion", category: "Furtividade" }] },
+      { name: "The Ghost Face", perks: [{ name: "I'm All Ears", category: "Info" }, { name: "Thrilling Tremors", category: "Slowdown" }, { name: "Furtive Chase", category: "Furtividade" }] },
+      { name: "The Demogorgon", perks: [{ name: "Surge", category: "Slowdown" }, { name: "Mindbreaker", category: "Controle" }, { name: "Cruel Limits", category: "Slowdown" }] },
+      { name: "The Oni", perks: [{ name: "Zanshin Tactics", category: "Info" }, { name: "Blood Echo", category: "Slowdown" }, { name: "Nemesis", category: "Info" }] },
+      { name: "The Deathslinger", perks: [{ name: "Gearhead", category: "Info" }, { name: "Dead Man's Switch", category: "Slowdown" }, { name: "Hex: Retribution", category: "Info" }] },
+      { name: "The Executioner", perks: [{ name: "Forced Penance", category: "Controle" }, { name: "Trail of Torment", category: "Furtividade" }, { name: "Deathbound", category: "Info" }] },
+      { name: "The Blight", perks: [{ name: "Dragon's Grip", category: "Chase" }, { name: "Hex: Blood Favor", category: "Chase" }, { name: "Hex: Undying", category: "Slowdown" }] },
+      { name: "The Twins", perks: [{ name: "Hoarder", category: "Info" }, { name: "Oppression", category: "Slowdown" }, { name: "Coup de Grâce", category: "Chase" }] },
+      { name: "The Trickster", perks: [{ name: "Starstruck", category: "Chase" }, { name: "Hex: Crowd Control", category: "Chase" }, { name: "No Way Out", category: "Endgame" }] },
+      { name: "The Nemesis", perks: [{ name: "Lethal Pursuer", category: "Info" }, { name: "Hysteria", category: "Furtividade" }, { name: "Eruption", category: "Slowdown" }] },
+      { name: "The Cenobite", perks: [{ name: "Deadlock", category: "Slowdown" }, { name: "Hex: Plaything", category: "Furtividade" }, { name: "Scourge Hook: Gift of Pain", category: "Slowdown" }] },
+      { name: "The Artist", perks: [{ name: "Grim Embrace", category: "Slowdown" }, { name: "Scourge Hook: Pain Resonance", category: "Slowdown" }, { name: "Hex: Pentimento", category: "Slowdown" }] },
+      { name: "The Onryō", perks: [{ name: "Scourge Hook: Floods of Rage", category: "Info" }, { name: "Call of Brine", category: "Slowdown" }, { name: "Merciless Storm", category: "Slowdown" }] },
+      { name: "The Dredge", perks: [{ name: "Dissolution", category: "Chase" }, { name: "Darkness Revealed", category: "Info" }, { name: "Septic Touch", category: "Controle" }] },
+      { name: "The Mastermind", perks: [{ name: "Superior Anatomy", category: "Chase" }, { name: "Awakened Awareness", category: "Info" }, { name: "Terminus", category: "Endgame" }] },
+      { name: "The Knight", perks: [{ name: "Nowhere to Hide", category: "Info" }, { name: "Hex: Face the Darkness", category: "Info" }, { name: "Hubris", category: "Chase" }] },
+      { name: "The Skull Merchant", perks: [{ name: "THWACK!", category: "Info" }, { name: "Leverage", category: "Slowdown" }, { name: "Game Afoot", category: "Chase" }] },
+      { name: "The Singularity", perks: [{ name: "Genetic Limits", category: "Controle" }, { name: "Forced Hesitation", category: "Chase" }, { name: "Machine Learning", category: "Endgame" }] },
+      { name: "The Xenomorph", perks: [{ name: "Rapid Brutality", category: "Chase" }, { name: "Alien Instinct", category: "Info" }, { name: "Ultimate Weapon", category: "Info" }] },
+      { name: "The Good Guy", perks: [{ name: "Hex: Two Can Play", category: "Controle" }, { name: "Friends 'til the End", category: "Info" }, { name: "Batteries Included", category: "Chase" }] },
+      { name: "The Unknown", perks: [{ name: "Unbound", category: "Chase" }, { name: "Unforeseen", category: "Furtividade" }, { name: "Undone", category: "Slowdown" }] },
+      { name: "The Lich", perks: [{ name: "Weave Attunement", category: "Info" }, { name: "Languid Touch", category: "Controle" }, { name: "Dark Arrogance", category: "Chase" }] },
+      { name: "The Dark Lord", perks: [{ name: "Hex: Wretched Fate", category: "Slowdown" }, { name: "Human Greed", category: "Info" }, { name: "Dominance", category: "Controle" }] },
+      { name: "The Houndmaster", perks: [{ name: "All-Shaking Thunder", category: "Chase" }, { name: "Scourge Hook: Jagged Compass", category: "Info" }, { name: "No Quarter", category: "Slowdown" }] },
+      { name: "The Ghoul", perks: [{ name: "Hex: Nothing But Misery", category: "Controle" }, { name: "Forever Entwined", category: "Chase" }, { name: "None Are Free", category: "Endgame" }] },
+      { name: "The Animatronic", perks: [{ name: "Help Wanted", category: "Controle" }, { name: "Phantom Fear", category: "Info" }, { name: "Haywire", category: "Endgame" }] },
+      { name: "The Krasue", perks: [{ name: "Hex: Overture of Doom", category: "Slowdown" }, { name: "Ravenous", category: "Chase" }, { name: "Wandering Eye", category: "Info" }] },
+      { name: "The First", perks: [{ name: "Turn Back The Clock", category: "Slowdown" }, { name: "Secret Project", category: "Info" }, { name: "Hex: Hive Mind", category: "Controle" }] },
+      { name: "The Slasher", perks: [{ name: "Hex: Scared to Death", category: "Controle" }, { name: "Rampage", category: "Chase" }, { name: "Silent Shadow", category: "Furtividade" }] },
+      { name: "The Judgment", perks: [{ name: "Celestial Witness", category: "Info" }, { name: "Hex: Under Your Thumb", category: "Controle" }, { name: "Lay Waste", category: "Slowdown" }] },
+      { name: "The Terrifier", perks: [{ name: "Funny Business", category: "Furtividade" }, { name: "Kill Spree", category: "Chase" }, { name: "Laughingstock", category: "Controle" }] }
+    ];
+
+    const PLAYSTYLES = {
+      survivor: [
+        { id: 'all', label: 'Aleatório / Equilibrado' },
+        { id: 'Gerador', label: 'Gerador / Gen Rush' },
+        { id: 'Chase', label: 'Chase / Looping' },
+        { id: 'Altruísmo', label: 'Altruísmo / Suporte' },
+        { id: 'Furtividade/Info', label: 'Furtividade / Info' },
+        { id: 'Sobrevivência', label: 'Sobrevivência / Anti-Tunnel' },
+        { id: 'Exaustão', label: 'Focado em Exaustão' }
+      ],
+      killer: [
+        { id: 'all', label: 'Aleatório / Equilibrado' },
+        { id: 'Slowdown', label: 'Slowdown / Regressão' },
+        { id: 'Chase', label: 'Chase / Anti-Loop' },
+        { id: 'Info', label: 'Informação / Aura' },
+        { id: 'Controle', label: 'Controle / Pressão' },
+        { id: 'Furtividade', label: 'Furtividade / Undetectable' },
+        { id: 'Endgame', label: 'Endgame' }
+      ]
+    };
+
+    // =========================================================================
+    // ESTADO DA APLICAÇÃO
+    // =========================================================================
+    let state = {
+      role: 'survivor',
+      selectedChars: {
+        survivor: new Set(RAW_SURVIVORS.map(s => s.name)),
+        killer: new Set(RAW_KILLERS.map(k => k.name))
+      },
+      build: [null, null, null, null],
+      locked: [false, false, false, false]
+    };
+
+    // =========================================================================
+    // FUNÇÕES DE NORMALIZAÇÃO E FALLBACK DE IMAGENS
+    // =========================================================================
+    function stripAccents(str) {
+      return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function toSlug(str) {
+      return stripAccents(str)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+    }
+
+    function getNameVariants(charName, role) {
+      const isKiller = role === 'killer';
+      const baseName = isKiller ? charName.replace(/^The\s+/i, '') : charName;
+      const rawVariants = new Set();
+
+      const addAll = (str) => {
+        if (!str) return;
+        const clean = str.replace(/\s+/g, ' ').trim();
+        if (!clean) return;
+        const noQuotes = clean.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
+        const noAccent = stripAccents(noQuotes);
+        const noDots = noAccent.replace(/\./g, '').replace(/\s+/g, ' ').trim();
+        const noHyphen = noDots.replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+        const noSpaces = noDots.replace(/\s+/g, '');
+        const under = noDots.replace(/\s+/g, '_');
+        [clean, noQuotes, noAccent, noDots, noHyphen, noSpaces, under].forEach(v => {
+          if (v) rawVariants.add(v);
+        });
+      };
+
+      // Nome principal e sem o "The "
+      addAll(baseName);
+      addAll(charName);
+
+      // Remove inicial do meio (ex.: "Leon S. Kennedy" -> "Leon Kennedy", "Ash J. Williams" -> "Ash Williams")
+      const withoutMiddleInitial = baseName.replace(/\s+[A-Za-z]\.?\s+/g, ' ').replace(/\s+/g, ' ').trim();
+      addAll(withoutMiddleInitial);
+
+      // Remove apelido entre aspas (ex.: 'William "Bill" Overbeck' -> 'William Overbeck')
+      // ou usa apenas o apelido + sobrenome ('Bill Overbeck')
+      const quoteMatch = baseName.match(/^(.*?)\s*["“”]([^"“”]+)["“”]\s*(.*)$/);
+      if (quoteMatch) {
+        const [, first, nick, last] = quoteMatch;
+        addAll(`${first} ${last}`);
+        addAll(`${nick} ${last}`);
+        addAll(nick);
+      }
+
+      // Remove o nome do meio se tiver 3+ palavras (ex.: "First Middle Last" -> "First Last")
+      const parts = baseName.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().split(' ');
+      if (parts.length >= 3) {
+        addAll(`${parts[0]} ${parts[parts.length - 1]}`);
+      }
+
+      // Casos com "&" (ex.: "Aestri Yazar & Baermar Uraz")
+      if (baseName.includes('&')) {
+        addAll(baseName.replace(/\s*&\s*/g, ' and '));
+        const splitAmp = baseName.split('&').map(s => s.trim()).filter(Boolean);
+        splitAmp.forEach(s => addAll(s));
+      }
+
+      return [...rawVariants];
+    }
+
+    function getPortraitCandidates(charName, role) {
+      const isKiller = role === 'killer';
+      const base = isKiller ? IMAGE_CONFIG.portraits.killers : IMAGE_CONFIG.portraits.survivors;
+      const hud = isKiller ? IMAGE_CONFIG.portraits.killersHud : IMAGE_CONFIG.portraits.survivorsHud;
+      const names = getNameVariants(charName, role);
+
+      const urls = [];
+      for (const n of names) {
+        urls.push(`${base}/${n}.${IMAGE_CONFIG.ext}`);
+      }
+      for (const n of names) {
+        urls.push(`${hud}/${n}.${IMAGE_CONFIG.ext}`);
+      }
+      return urls;
+    }
+
+    function getPerkNameVariants(perkName) {
+      const variants = new Set();
+
+      const addAll = (str) => {
+        if (!str) return;
+        const clean = str.replace(/\s+/g, ' ').trim();
+        if (!clean) return;
+        const noColon = clean.replace(/:/g, '').replace(/\s+/g, ' ').trim();
+        const noExcl = noColon.replace(/[!?.]/g, '').replace(/\s+/g, ' ').trim();
+        const noAccent = stripAccents(noExcl);
+        const noApos = noAccent.replace(/['’]/g, '');
+        const aposUnder = noAccent.replace(/['’]/g, '_');
+        const aposSpace = noAccent.replace(/['’]/g, ' ').replace(/\s+/g, ' ').trim();
+        const noHyphen = noApos.replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+        const hyphenUnder = noApos.replace(/-/g, '_');
+        const noAmpAnd = noApos.replace(/\s*&\s*/g, ' and ').replace(/\s+/g, ' ').trim();
+        const noAmpSpace = noApos.replace(/\s*&\s*/g, ' ').replace(/\s+/g, ' ').trim();
+        const under = noApos.replace(/\s+/g, '_');
+        const underRaw = noAccent.replace(/['’]/g, '_').replace(/\s+/g, '_');
+        const noSpaces = noApos.replace(/[\s_-]+/g, '');
+        const slug = toSlug(clean);
+
+        [
+          clean,
+          noColon,
+          noExcl,
+          noAccent,
+          noApos,
+          aposUnder,
+          aposSpace,
+          noHyphen,
+          hyphenUnder,
+          noAmpAnd,
+          noAmpSpace,
+          under,
+          underRaw,
+          noSpaces,
+          slug
+        ].forEach(v => {
+          if (v) variants.add(v);
+        });
+      };
+
+      addAll(perkName);
+
+      // Remove prefixos comuns de perks (ex.: "Hex: Ruin" -> "Ruin", "Scourge Hook: Pain Resonance" -> "Pain Resonance", "Boon: Circle of Healing" -> "Circle of Healing")
+      const withoutPrefix = perkName.replace(/^(Hex|Boon|Scourge Hook|Teamwork|Invocation)\s*:\s*/i, '').trim();
+      if (withoutPrefix !== perkName) {
+        addAll(withoutPrefix);
+      }
+
+      // Remove "The " inicial se houver (ex.: "The Third Seal")
+      const withoutThe = withoutPrefix.replace(/^The\s+/i, '').trim();
+      if (withoutThe !== withoutPrefix) {
+        addAll(withoutThe);
+      }
+
+      // Se tiver ":" troca por "_" ou " - "
+      if (perkName.includes(':')) {
+        addAll(perkName.replace(/:/g, '_'));
+        addAll(perkName.replace(/:/g, ' -'));
+      }
+
+      // Remove apóstrofos + "s" possessivo (ex.: "Plunderer's" -> "Plunderers" já coberto, aqui cobre "Plunderer")
+      addAll(perkName.replace(/['’]s\b/gi, ''));
+
+      return [...variants];
+    }
+
+    function getPerkCandidates(perk, role) {
+      const isKiller = role === 'killer';
+      const isGeneral =
+        !perk.owner ||
+        perk.owner.toLowerCase().includes('gerais') ||
+        perk.owner.toLowerCase().includes('general');
+
+      const folders = isGeneral
+        ? [isKiller ? IMAGE_CONFIG.perks.generalKiller : IMAGE_CONFIG.perks.generalSurvivor]
+        : getNameVariants(perk.owner, role).map(
+            ownerFolder => `${isKiller ? IMAGE_CONFIG.perks.killers : IMAGE_CONFIG.perks.survivors}/${ownerFolder}`
+          );
+
+      const names = getPerkNameVariants(perk.name);
+
+      // Aliases exatos para ficheiros com erros de escrita, abreviações ou sem "The" no meio
+      const extraAliases = {
+        "Parental Guidance": ["Parental Guidence"],
+        "Barbecue & Chilli": ["BBQ and Chili", "BBQ & Chili", "BBQ and Chilli", "Barbecue and Chili"],
+        "Hex: The Third Seal": ["Hex Third Seal", "Third Seal"],
+        "Monstrous Shrine": ["Scourge Hook Monstrous Shrine", "Scourge Hook: Monstrous Shrine"]
+      };
+      if (extraAliases[perk.name]) {
+        extraAliases[perk.name].forEach(a => names.push(a));
+      }
+      // Regra genérica: remove "The " após o prefixo (ex.: "Hex: The Third Seal" -> "Hex Third Seal")
+      const noInnerThe = perk.name.replace(/:/g, '').replace(/\bThe\s+/gi, '').replace(/\s+/g, ' ').trim();
+      if (noInnerThe) names.push(noInnerThe);
+
+      const urls = [];
+      for (const folder of folders) {
+        for (const n of names) {
+          urls.push(`${folder}/${n}.${IMAGE_CONFIG.ext}`);
+        }
+      }
+      // Fallback direto na raiz de perks
+      urls.push(`img/perks/${toSlug(perk.name)}.${IMAGE_CONFIG.ext}`);
+      return [...new Set(urls)];
+    }
+
+    function handleImgError(imgEl, fallbackId) {
+      const list = JSON.parse(imgEl.dataset.fallbacks || '[]');
+      const idx = parseInt(imgEl.dataset.fbIndex || '0', 10) + 1;
+      if (idx < list.length) {
+        imgEl.dataset.fbIndex = String(idx);
+        imgEl.src = list[idx];
+      } else {
+        imgEl.classList.add('hidden');
+        const fb = document.getElementById(fallbackId);
+        if (fb) fb.classList.remove('hidden');
+      }
+    }
+
+    function getInitials(name) {
+      const clean = name.replace(/^The\s+/i, '').replace(/["“”]/g, '').trim();
+      const parts = clean.split(/\s+/);
+      if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+
+    function escapeAttr(str) {
+      return str.replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // RENDERIZAÇÃO E LÓGICA
+    // =========================================================================
+    function getCharactersForRole() {
+      return state.role === 'survivor' ? RAW_SURVIVORS : RAW_KILLERS;
+    }
+
+    function getAvailablePerks() {
+      const chars = getCharactersForRole();
+      const selected = state.selectedChars[state.role];
+      const list = [...GENERAL_PERKS[state.role]];
+      for (const c of chars) {
+        if (selected.has(c.name)) {
+          for (const p of c.perks) {
+            list.push({ name: p.name, owner: c.name, category: p.category });
+          }
+        }
+      }
+      return list;
+    }
+
+    function switchRole(role) {
+      state.role = role;
+      state.build = [null, null, null, null];
+      state.locked = [false, false, false, false];
+
+      const tabSurv = document.getElementById('tab-survivor');
+      const tabKill = document.getElementById('tab-killer');
+      if (role === 'survivor') {
+        tabSurv.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors bg-dbd-accent text-white';
+        tabKill.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors text-zinc-400 hover:text-white';
+      } else {
+        tabKill.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors bg-dbd-accent text-white';
+        tabSurv.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors text-zinc-400 hover:text-white';
+      }
+
+      populatePlaystyles();
+      populateCategoryFilter();
+      renderCharacterList();
+      generateBuild();
+      renderPerkPool();
+    }
+
+    function populatePlaystyles() {
+      const sel = document.getElementById('playstyle-select');
+      sel.innerHTML = PLAYSTYLES[state.role]
+        .map(p => `<option value="${p.id}">${p.label}</option>`)
+        .join('');
+    }
+
+    function populateCategoryFilter() {
+      const sel = document.getElementById('category-filter');
+      const cats = [...new Set(getAvailablePerks().map(p => p.category))].sort();
+      sel.innerHTML = '<option value="all">Todas categorias</option>' +
+        cats.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+
+    function toggleCharacter(name) {
+      const set = state.selectedChars[state.role];
+      if (set.has(name)) set.delete(name);
+      else set.add(name);
+      renderCharacterList();
+      renderPerkPool();
+      updateCounts();
+    }
+
+    function selectAllCharacters(flag) {
+      const chars = getCharactersForRole();
+      const set = state.selectedChars[state.role];
+      if (flag) chars.forEach(c => set.add(c.name));
+      else set.clear();
+      renderCharacterList();
+      renderPerkPool();
+      updateCounts();
+    }
+
+    function updateCounts() {
+      document.getElementById('selected-count').textContent = state.selectedChars[state.role].size;
+      document.getElementById('pool-count').textContent = getAvailablePerks().length;
+    }
+
+    function renderCharacterList() {
+      const container = document.getElementById('character-list');
+      const query = document.getElementById('char-search').value.toLowerCase().trim();
+      const chars = getCharactersForRole();
+      const selected = state.selectedChars[state.role];
+
+      const filtered = chars.filter(c => {
+        if (!query) return true;
+        if (c.name.toLowerCase().includes(query)) return true;
+        return c.perks.some(p => p.name.toLowerCase().includes(query));
+      });
+
+      container.innerHTML = filtered.map((c, i) => {
+        const isChecked = selected.has(c.name);
+        const candidates = getPortraitCandidates(c.name, state.role);
+        const fbId = `char-fb-${state.role}-${i}`;
+        return `
+          <label class="flex items-center gap-3 p-2 rounded-xl border ${isChecked ? 'border-dbd-accent/60 bg-dbd-accent/10' : 'border-dbd-border bg-dbd-bg/60'} cursor-pointer hover:border-dbd-accent transition-colors">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleCharacter('${escapeAttr(c.name)}')" class="accent-rose-600 w-4 h-4 shrink-0" />
+            <div class="w-10 h-10 rounded-lg overflow-hidden bg-zinc-800 border border-dbd-border flex items-center justify-center shrink-0 relative">
+              <img
+                src="${candidates[0]}"
+                data-fallbacks='${escapeAttr(JSON.stringify(candidates))}'
+                data-fb-index="0"
+                loading="lazy"
+                decoding="async"
+                onerror="handleImgError(this, '${fbId}')"
+                class="w-full h-full object-cover"
+                alt="${escapeAttr(c.name)}"
+              />
+              <span id="${fbId}" class="hidden text-xs font-bold text-zinc-400">${getInitials(c.name)}</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-semibold truncate">${c.name}</div>
+              <div class="text-[11px] text-zinc-400 truncate">3 perks</div>
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      updateCounts();
+    }
+
+    function generateBuild() {
+      const style = document.getElementById('playstyle-select').value;
+      const pool = getAvailablePerks();
+      const used = new Set(state.build.filter((p, idx) => p && state.locked[idx]).map(p => p.name));
+
+      const preferred = style === 'all' ? pool : pool.filter(p => p.category === style);
+      const others = pool.filter(p => !preferred.includes(p));
+
+      const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
+      const ordered = [...shuffle(preferred), ...shuffle(others)].filter(p => !used.has(p.name));
+
+      let ptr = 0;
+      for (let i = 0; i < 4; i++) {
+        if (!state.locked[i]) {
+          state.build[i] = ordered[ptr++] || null;
+        }
+      }
+      renderBuildSlots();
+    }
+
+    function toggleLock(idx) {
+      state.locked[idx] = !state.locked[idx];
+      renderBuildSlots();
+    }
+
+    function equipPerk(name, owner, category) {
+      let targetIdx = state.locked.findIndex(l => !l);
+      if (targetIdx === -1) {
+        showToast('Todos os 4 slots estão travados! Destrave um para equipar.');
+        return;
+      }
+      const emptyIdx = state.build.findIndex((p, i) => !p && !state.locked[i]);
+      if (emptyIdx !== -1) targetIdx = emptyIdx;
+
+      state.build[targetIdx] = { name, owner, category };
+      renderBuildSlots();
+      showToast(`"${name}" equipada no slot ${targetIdx + 1}.`);
+    }
+
+    function renderBuildSlots() {
+      const container = document.getElementById('build-slots');
+      container.innerHTML = state.build.map((perk, idx) => {
+        if (!perk) {
+          return `
+            <div class="border border-dashed border-dbd-border rounded-2xl p-6 flex items-center justify-center text-zinc-500 text-sm">
+              Slot vazio
+            </div>
+          `;
+        }
+        const candidates = getPerkCandidates(perk, state.role);
+        const fbId = `slot-fb-${idx}`;
+        const locked = state.locked[idx];
+        return `
+          <div class="perk-card relative bg-dbd-bg border ${locked ? 'border-amber-500/70' : 'border-dbd-border'} rounded-2xl p-4 flex flex-col items-center text-center">
+            <button
+              onclick="toggleLock(${idx})"
+              title="${locked ? 'Destravar slot' : 'Travar slot'}"
+              class="absolute top-3 right-3 w-7 h-7 rounded-lg border border-dbd-border bg-dbd-card flex items-center justify-center text-xs hover:border-dbd-accent transition-colors"
+            >
+              ${locked ? '🔒' : '🔓'}
+            </button>
+
+            <div class="w-20 h-20 mb-3 flex items-center justify-center">
+              <img
+                src="${candidates[0]}"
+                data-fallbacks='${escapeAttr(JSON.stringify(candidates))}'
+                data-fb-index="0"
+                loading="lazy"
+                decoding="async"
+                onerror="handleImgError(this, '${fbId}')"
+                class="w-full h-full object-contain drop-shadow-lg"
+                alt="${escapeAttr(perk.name)}"
+              />
+              <div id="${fbId}" class="hidden w-14 h-14 rotate-45 rounded-lg bg-purple-900/60 border-2 border-purple-400 flex items-center justify-center">
+                <span class="-rotate-45 text-xs font-bold text-purple-100">${perk.name.substring(0, 2).toUpperCase()}</span>
+              </div>
+            </div>
+
+            <h3 class="text-sm font-bold leading-snug">${perk.name}</h3>
+            <p class="text-xs text-zinc-400 mt-0.5">${perk.owner}</p>
+            <span class="mt-2 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-dbd-accent/15 text-dbd-accent border border-dbd-accent/30">
+              ${perk.category}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      const activePerks = state.build.filter(Boolean).map(p => p.name).join(', ');
+      const styleLabel = PLAYSTYLES[state.role].find(p => p.id === document.getElementById('playstyle-select').value)?.label || 'Equilibrado';
+      document.getElementById('build-summary').innerHTML = `
+        <span class="font-semibold text-white">Resumo (${styleLabel}):</span>
+        ${activePerks || 'Nenhuma perk selecionada.'}
+      `;
+    }
+
+    function renderPerkPool() {
+      const container = document.getElementById('perk-pool');
+      const query = document.getElementById('perk-search').value.toLowerCase().trim();
+      const cat = document.getElementById('category-filter').value;
+      const pool = getAvailablePerks();
+
+      const filtered = pool.filter(p => {
+        if (cat !== 'all' && p.category !== cat) return false;
+        if (query && !p.name.toLowerCase().includes(query) && !p.owner.toLowerCase().includes(query)) return false;
+        return true;
+      });
+
+      container.innerHTML = filtered.map((p, idx) => {
+        const candidates = getPerkCandidates(p, state.role);
+        const fbId = `pool-fb-${state.role}-${idx}`;
+        return `
+          <div class="bg-dbd-bg border border-dbd-border rounded-xl p-3 flex items-center gap-3 hover:border-dbd-accent/70 transition-colors">
+            <div class="w-11 h-11 shrink-0 flex items-center justify-center">
+              <img
+                src="${candidates[0]}"
+                data-fallbacks='${escapeAttr(JSON.stringify(candidates))}'
+                data-fb-index="0"
+                loading="lazy"
+                decoding="async"
+                onerror="handleImgError(this, '${fbId}')"
+                class="w-full h-full object-contain"
+                alt="${escapeAttr(p.name)}"
+              />
+              <div id="${fbId}" class="hidden w-8 h-8 rotate-45 rounded bg-purple-900/60 border border-purple-400 flex items-center justify-center">
+                <span class="-rotate-45 text-[10px] font-bold text-purple-100">${p.name.substring(0, 2).toUpperCase()}</span>
+              </div>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold truncate">${p.name}</div>
+              <div class="text-[11px] text-zinc-400 truncate">${p.owner}</div>
+              <button
+                onclick="equipPerk('${escapeAttr(p.name)}', '${escapeAttr(p.owner)}', '${escapeAttr(p.category)}')"
+                class="mt-1 text-[10px] font-semibold text-dbd-accent hover:underline"
+              >
+                Equipar
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function copyBuildText() {
+      const styleLabel = PLAYSTYLES[state.role].find(p => p.id === document.getElementById('playstyle-select').value)?.label || 'Equilibrado';
+      const lines = state.build.filter(Boolean).map((p, i) => `${i + 1}. ${p.name} (${p.owner})`);
+      const text = `DBD Build (${state.role === 'survivor' ? 'Sobrevivente' : 'Assassino'} — ${styleLabel}):\n${lines.join('\n')}`;
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('Build copiada para a área de transferência!');
+      }).catch(() => {
+        showToast('Não foi possível copiar automaticamente.');
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    // Inicializar
+    populatePlaystyles();
+    populateCategoryFilter();
+    renderCharacterList();
+    generateBuild();
+    renderPerkPool();
+  </script>
+</body>
+</html>
